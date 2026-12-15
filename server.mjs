@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { AuthError, SESSION_TTL_MS, createAuthStore } from "./auth.mjs";
 import { ProfileError, createProfileStore } from "./profiles.mjs";
 import { InviteError, createInviteStore } from "./invites.mjs";
+import { ChatError, createMessageStore } from "./messages.mjs";
 import {
   createFrameParser,
   createRealtimeHub,
@@ -48,6 +49,7 @@ if (process.env.HEAR_YOU_STORAGE !== "json") {
 let auth;
 let profiles;
 let invites;
+let messages;
 let storageMode = "sqlite";
 let storagePath = databasePath;
 
@@ -59,6 +61,7 @@ if (DatabaseSync) {
   auth = createAuthStore(db);
   profiles = createProfileStore(db);
   invites = createInviteStore(db);
+  messages = createMessageStore(db);
 } else {
   const { createJsonStores, ensureSeeded } = await import("./json-store.mjs");
   storageMode = "json";
@@ -73,6 +76,7 @@ if (DatabaseSync) {
   auth = stores.auth;
   profiles = stores.profiles;
   invites = stores.invites;
+  messages = stores.messages;
 }
 
 const adminToken = randomBytes(16).toString("hex");
@@ -202,7 +206,9 @@ async function handleApi(request, response, pathname) {
       profiles: raw.profiles || {},
       invites: raw.invites || [],
       nextUserId: raw.nextUserId || 1,
-      nextInviteId: raw.nextInviteId || 1
+      nextInviteId: raw.nextInviteId || 1,
+      messages: raw.messages || [],
+      nextMessageId: raw.nextMessageId || 1
     });
     return;
   }
@@ -261,6 +267,35 @@ async function handleApi(request, response, pathname) {
         time: invite.time
       });
       sendJson(response, 201, { invite });
+      return;
+    }
+
+    throw new HttpError(405, "请求方法不被支持。");
+  }
+
+  const inviteMessages = pathname.match(/^\/api\/invites\/(\d+)\/messages$/);
+  if (inviteMessages) {
+    const user = auth.userForSession(readSessionToken(request));
+    if (!user) throw new AuthError(401, "请先登录后再使用私聊。");
+    const inviteId = Number(inviteMessages[1]);
+
+    if (request.method === "GET") {
+      sendJson(response, 200, messages.list(user.id, inviteId));
+      return;
+    }
+
+    if (request.method === "POST") {
+      const body = await readJsonObject(request);
+      const result = messages.send(user.id, inviteId, body.body);
+      for (const participantId of result.participants) {
+        realtime.notify(participantId, {
+          type: "chat",
+          event: "message",
+          inviteId,
+          message: result.message
+        });
+      }
+      sendJson(response, 201, { message: result.message });
       return;
     }
 
@@ -365,7 +400,7 @@ const server = createServer(async (request, response) => {
   } catch (error) {
     const isExpected =
       error instanceof AuthError || error instanceof HttpError || error instanceof ProfileError ||
-      error instanceof InviteError;
+      error instanceof InviteError || error instanceof ChatError;
     if (!isExpected) console.error(error);
     if (!response.headersSent) {
       sendJson(response, isExpected ? error.status : 500, {

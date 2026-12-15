@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { AuthError } from "../auth.mjs";
 import { createJsonStores, ensureSeeded } from "../json-store.mjs";
+import { ChatError } from "../messages.mjs";
 import { ProfileError } from "../profiles.mjs";
 
 function setup() {
@@ -145,6 +146,44 @@ test("json store persists invites after reopening", () => {
   const responded = reopened.invites.respond(b.id, invite.id, "accepted", "可以。");
   assert.equal(responded.status, "accepted");
   assert.equal(reopened.invites.list(a.id).unread, 1);
+});
+
+test("json store persists accepted private chat messages after reopening", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hear-you-chat-"));
+  const storePath = join(dir, "hear-you.json");
+  const stores = createJsonStores(storePath);
+  const a = stores.auth.register({
+    username: "chat-json-a",
+    password: "password123",
+    displayName: "发起者"
+  }).user;
+  const b = stores.auth.register({
+    username: "chat-json-b",
+    password: "password123",
+    displayName: "接收者"
+  }).user;
+  const invite = stores.invites.create({
+    fromUserId: a.id,
+    toUserId: b.id,
+    place: "咖啡店",
+    time: "周日 10:30"
+  });
+
+  assert.throws(
+    () => stores.messages.send(a.id, invite.id, "在吗？"),
+    (error) => error instanceof ChatError && error.status === 403
+  );
+
+  stores.invites.respond(b.id, invite.id, "accepted", "可以。");
+  const sent = stores.messages.send(a.id, invite.id, "我到了门口。");
+  assert.equal(sent.message.mine, true);
+
+  const reopened = createJsonStores(storePath);
+  const view = reopened.messages.list(b.id, invite.id);
+  assert.equal(view.messages.length, 1);
+  assert.equal(view.messages[0].body, "我到了门口。");
+  assert.equal(view.messages[0].mine, false);
+  assert.equal(view.messages[0].fromName, "发起者");
 });
 
 test("json store keeps data after reopening the file", () => {

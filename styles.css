@@ -2583,6 +2583,129 @@ html.reduce-motion *::after {
   max-width: 620px;
 }
 
+.chat-panel {
+  display: grid;
+  gap: 0.9rem;
+  margin-bottom: 1.6rem;
+  padding: 1.3rem;
+  border: 1px solid var(--brand);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.chat-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.chat-panel-head h2 {
+  margin: 0.15rem 0 0.3rem;
+  font-size: 1.2rem;
+}
+
+.chat-panel-plan {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.chat-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.chat-messages {
+  display: grid;
+  gap: 0.6rem;
+  max-height: 320px;
+  padding: 0.9rem;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-strong);
+}
+
+.chat-message {
+  display: grid;
+  gap: 0.2rem;
+  max-width: min(34rem, 92%);
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--radius-md);
+  background: var(--brand-soft);
+}
+
+.chat-message.theirs {
+  justify-self: start;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.chat-message.mine {
+  justify-self: end;
+}
+
+.chat-message-meta {
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.chat-message p {
+  margin: 0;
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-empty,
+.chat-error {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.chat-empty {
+  color: var(--muted);
+}
+
+.chat-error {
+  color: var(--signal);
+  font-weight: 700;
+}
+
+.chat-form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.6rem 0.8rem;
+  align-items: end;
+}
+
+.chat-input-label {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.chat-form textarea {
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-strong);
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
+}
+
+.chat-form textarea:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
 @media (max-width: 720px) {
   .notification-columns {
     grid-template-columns: 1fr;
@@ -2591,6 +2714,14 @@ html.reduce-motion *::after {
   .notification-card .form-actions {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .chat-form {
+    grid-template-columns: 1fr;
+  }
+
+  .chat-form .button {
+    width: 100%;
   }
 }
 

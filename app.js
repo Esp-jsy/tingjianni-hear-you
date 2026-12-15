@@ -92,6 +92,17 @@ let lastUnreadCount = 0;
 let liveCandidates = [];
 let candidatesLoading = false;
 let sessionSettled = false;
+let chatState = {
+  inviteId: null,
+  peerName: "",
+  place: "",
+  time: "",
+  messages: [],
+  draft: "",
+  loading: false,
+  sending: false,
+  error: ""
+};
 
 function loadStoredState() {
   try {
@@ -1132,6 +1143,11 @@ function renderServerInvite(invite, plan) {
     </div>
     <div class="invite-actions">
       <button class="button button-ghost" type="button" data-nav="notifications">打开通知中心</button>
+      ${
+        invite.status === "accepted"
+          ? `<button class="button button-primary" type="button" data-chat-open="${invite.id}">和 ${escapeHtml(invite.toName)} 私聊</button>`
+          : ""
+      }
     </div>
   `;
 }
@@ -1165,7 +1181,9 @@ function updateNotificationBadge() {
 
 function notificationsDraftActive() {
   if (!notificationsContent) return false;
-  return [...notificationsContent.querySelectorAll("[data-invite-reply]")].some(
+  return [
+    ...notificationsContent.querySelectorAll("[data-invite-reply], [data-chat-input]")
+  ].some(
     (field) => field.value.trim() || document.activeElement === field
   );
 }
@@ -1196,6 +1214,7 @@ async function loadServerInvites() {
     ) {
       renderNotifications();
     }
+    if (chatState.inviteId) loadChatMessages({ silent: true });
   } catch {
     // 网络波动时保留上一次的通知状态。
   } finally {
@@ -1214,6 +1233,190 @@ async function markAllNotificationsRead() {
   await loadServerInvites();
 }
 
+function resetChat() {
+  chatState = {
+    inviteId: null,
+    peerName: "",
+    place: "",
+    time: "",
+    messages: [],
+    draft: "",
+    loading: false,
+    sending: false,
+    error: ""
+  };
+}
+
+function chatMessagesHtml() {
+  if (chatState.error) {
+    return `<p class="chat-error">${escapeHtml(chatState.error)}</p>`;
+  }
+  if (chatState.loading && !chatState.messages.length) {
+    return `<p class="chat-empty">正在加载私聊消息…</p>`;
+  }
+  if (!chatState.messages.length) {
+    return `<p class="chat-empty">还没有消息。可以确认见面的时间、地点，或告诉对方你会怎么到。</p>`;
+  }
+  return chatState.messages
+    .map(
+      (message) => `
+      <div class="chat-message ${message.mine ? "mine" : "theirs"}">
+        <span class="chat-message-meta">${escapeHtml(message.fromName)} · ${escapeHtml(
+          notificationTimeLabel(message.createdAt)
+        )}</span>
+        <p>${escapeHtml(message.body)}</p>
+      </div>
+    `
+    )
+    .join("");
+}
+
+function chatPanelHtml() {
+  return `
+    <section id="chat-panel" class="chat-panel" aria-labelledby="chat-panel-title">
+      <div class="chat-panel-head">
+        <div>
+          <p class="eyebrow">双方已同意见面 · 私聊</p>
+          <h2 id="chat-panel-title">和 ${escapeHtml(chatState.peerName)} 的私聊</h2>
+          <p class="chat-panel-plan">${escapeHtml(chatState.place)} · ${escapeHtml(
+            chatState.time
+          )}</p>
+        </div>
+        <button class="button button-ghost" type="button" data-chat-close="true">收起私聊</button>
+      </div>
+      <p class="chat-hint">只有这条邀请的双方能查看消息；对方在线时会实时收到，稍后打开通知中心也能看到。</p>
+      <div id="chat-messages" class="chat-messages" role="log" aria-live="polite" aria-relevant="additions" tabindex="0" aria-label="私聊消息">
+        ${chatMessagesHtml()}
+      </div>
+      <form class="chat-form" data-chat-form="true">
+        <label class="chat-input-label" for="chat-input">写一条消息（最多 500 字，Enter 发送，Shift + Enter 换行）</label>
+        <textarea id="chat-input" data-chat-input="true" rows="2" maxlength="500" placeholder="例如：我会提前五分钟到，到了在门口等你。">${escapeHtml(
+          chatState.draft
+        )}</textarea>
+        <button class="button button-primary" type="submit" data-chat-send="true">发送消息</button>
+      </form>
+    </section>
+  `;
+}
+
+function renderChatMessages() {
+  const container = document.querySelector("#chat-messages");
+  if (!container) return;
+  container.innerHTML = chatMessagesHtml();
+  container.scrollTop = container.scrollHeight;
+}
+
+function appendChatMessage(message) {
+  if (!message || !Number.isInteger(Number(message.id))) return;
+  if (chatState.messages.some((item) => item.id === message.id)) return;
+  chatState.messages.push(message);
+  renderChatMessages();
+}
+
+async function loadChatMessages({ silent = false } = {}) {
+  const inviteId = chatState.inviteId;
+  if (!inviteId) return;
+  if (!silent) {
+    chatState.loading = true;
+    renderChatMessages();
+  }
+
+  try {
+    const payload = await requestJson(`${API_BASE}/invites/${inviteId}/messages`);
+    if (chatState.inviteId !== inviteId) return;
+    const list = Array.isArray(payload.messages) ? payload.messages : [];
+    const changed =
+      list.length !== chatState.messages.length ||
+      list.some((item, index) => item.id !== chatState.messages[index]?.id);
+    chatState.messages = list;
+    chatState.loading = false;
+    chatState.error = "";
+    if (changed) renderChatMessages();
+  } catch (error) {
+    if (chatState.inviteId !== inviteId) return;
+    chatState.loading = false;
+    chatState.error = error.message || "私聊消息加载失败，请稍后再试。";
+    renderChatMessages();
+  }
+}
+
+async function openChat(inviteId) {
+  const invite = [...serverInvites.received, ...serverInvites.sent].find(
+    (item) => item.id === Number(inviteId)
+  );
+  if (!invite) {
+    showToast("没有找到这条邀请，请刷新通知中心后再试。");
+    return;
+  }
+  if (invite.status !== "accepted") {
+    showToast("双方都同意这次见面后才能私聊。");
+    return;
+  }
+
+  chatState = {
+    inviteId: invite.id,
+    peerName: invite.direction === "received" ? invite.fromName : invite.toName,
+    place: invite.place,
+    time: invite.time,
+    messages: [],
+    draft: "",
+    loading: true,
+    sending: false,
+    error: ""
+  };
+
+  if (document.querySelector("#view-notifications").hidden) {
+    navigate("notifications");
+  }
+  renderNotifications();
+  await loadChatMessages();
+  document.querySelector("[data-chat-input]")?.focus();
+}
+
+function closeChat() {
+  resetChat();
+  renderNotifications();
+  document.querySelector("[data-chat-open]")?.focus();
+}
+
+async function sendChatMessage() {
+  const inviteId = chatState.inviteId;
+  if (!inviteId || chatState.sending) return;
+  const input = document.querySelector("[data-chat-input]");
+  const body = (input ? input.value : chatState.draft).trim();
+  if (!body) {
+    showToast("先写一句想说的话。");
+    input?.focus();
+    return;
+  }
+
+  chatState.sending = true;
+  try {
+    const payload = await requestJson(`${API_BASE}/invites/${inviteId}/messages`, {
+      method: "POST",
+      body: { body }
+    });
+    chatState.draft = "";
+    if (input) input.value = "";
+    appendChatMessage(payload.message);
+    input?.focus();
+  } catch (error) {
+    showToast(error.message || "消息发送失败，请稍后再试。");
+  } finally {
+    chatState.sending = false;
+  }
+}
+
+function handleRealtimeChatEvent(payload) {
+  if (payload.event !== "message" || !payload.message) return;
+  if (chatState.inviteId === Number(payload.inviteId)) {
+    appendChatMessage(payload.message);
+    return;
+  }
+  if (payload.message.mine) return;
+  showToast(`${payload.message.fromName || "对方"} 发来一条私聊消息，去通知中心查看。`);
+}
+
 function renderNotifications() {
   if (!notificationsContent) return;
 
@@ -1229,8 +1432,10 @@ function renderNotifications() {
   }
 
   const { received, sent } = serverInvites;
+  const chatPanel = chatState.inviteId ? chatPanelHtml() : "";
   if (!received.length && !sent.length) {
     notificationsContent.innerHTML = `
+      ${chatPanel}
       <div class="empty-state">
         <h2>还没有见面通知</h2>
         <p>在推荐里选择一位账号成员，生成轻松路线并发出邀请后，双方都会在这里收到通知。</p>
@@ -1271,6 +1476,13 @@ function renderNotifications() {
             <span>你的回复</span>
             <p>${escapeHtml(invite.responseMessage || `（${meta.message}，没有留言）`)}</p>
           </div>
+          ${
+            invite.status === "accepted"
+              ? `<div class="form-actions">
+                   <button class="button button-primary" type="button" data-chat-open="${invite.id}">和 ${escapeHtml(invite.fromName)} 私聊</button>
+                 </div>`
+              : ""
+          }
         `
         }
       </article>
@@ -1297,7 +1509,14 @@ function renderNotifications() {
             ? `<div class="notification-response">
                  <span>${escapeHtml(invite.toName)} 的回复</span>
                  <p>${escapeHtml(invite.responseMessage || `（${meta.message}，没有留言）`)}</p>
-               </div>`
+               </div>
+               ${
+                 invite.status === "accepted"
+                   ? `<div class="form-actions">
+                        <button class="button button-primary" type="button" data-chat-open="${invite.id}">和 ${escapeHtml(invite.toName)} 私聊</button>
+                      </div>`
+                   : ""
+               }`
             : `<p class="invite-detail">等待对方在通知中心回应。</p>`
         }
       </article>
@@ -1306,6 +1525,7 @@ function renderNotifications() {
     .join("");
 
   notificationsContent.innerHTML = `
+    ${chatPanel}
     <div class="notification-columns">
       <section class="notification-group" aria-labelledby="received-invites-title">
         <h2 id="received-invites-title">收到的邀请</h2>
@@ -1447,6 +1667,7 @@ function connectNotificationSocket() {
       return;
     }
     if (payload && payload.type === "invites") handleRealtimeInviteEvent(payload);
+    else if (payload && payload.type === "chat") handleRealtimeChatEvent(payload);
   });
 
   socket.addEventListener("close", () => {
@@ -2031,6 +2252,7 @@ async function handleLogout() {
   authUser = null;
   closeNotificationSocket();
   stopNotificationPolling();
+  resetChat();
   serverInvites = { received: [], sent: [], unread: 0 };
   lastUnreadCount = 0;
   updateNotificationBadge();
@@ -2094,6 +2316,20 @@ function bindEvents() {
       return;
     }
 
+    const chatOpen = event.target.closest("[data-chat-open]");
+    if (chatOpen) {
+      event.preventDefault();
+      openChat(chatOpen.dataset.chatOpen);
+      return;
+    }
+
+    const chatClose = event.target.closest("[data-chat-close]");
+    if (chatClose) {
+      event.preventDefault();
+      closeChat();
+      return;
+    }
+
     const photoTrigger = event.target.closest("[data-photo-src]");
     if (photoTrigger) {
       event.preventDefault();
@@ -2115,6 +2351,27 @@ function bindEvents() {
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closePhotoModal();
+  });
+
+  document.addEventListener("submit", (event) => {
+    if (!event.target.closest("[data-chat-form]")) return;
+    event.preventDefault();
+    sendChatMessage();
+  });
+
+  document.addEventListener("keydown", (event) => {
+    const input = event.target.closest("[data-chat-input]");
+    if (!input) return;
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      sendChatMessage();
+    }
+  });
+
+  document.addEventListener("input", (event) => {
+    const input = event.target.closest("[data-chat-input]");
+    if (!input) return;
+    chatState.draft = input.value;
   });
 
   document.querySelector("#profile-form").addEventListener("submit", (event) => {

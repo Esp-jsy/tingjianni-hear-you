@@ -11,6 +11,7 @@ import { AuthError, SESSION_TTL_MS } from "./auth.mjs";
 import { normalizedProfile } from "./logic.js";
 import { ProfileError } from "./profiles.mjs";
 import { InviteError } from "./invites.mjs";
+import { ChatError } from "./messages.mjs";
 
 const USERNAME_PATTERN = /^[\p{L}\p{N}_-]{2,20}$/u;
 const MAX_PASSWORD_LENGTH = 72;
@@ -63,10 +64,21 @@ export function createJsonStores(filePath) {
         profiles: parsed.profiles && typeof parsed.profiles === "object" ? parsed.profiles : {},
         nextUserId: Number(parsed.nextUserId) || 1,
         invites: Array.isArray(parsed.invites) ? parsed.invites : [],
-        nextInviteId: Number(parsed.nextInviteId) || 1
+        nextInviteId: Number(parsed.nextInviteId) || 1,
+        messages: Array.isArray(parsed.messages) ? parsed.messages : [],
+        nextMessageId: Number(parsed.nextMessageId) || 1
       };
     } catch {
-      return { users: [], sessions: [], profiles: {}, nextUserId: 1, invites: [], nextInviteId: 1 };
+      return {
+        users: [],
+        sessions: [],
+        profiles: {},
+        nextUserId: 1,
+        invites: [],
+        nextInviteId: 1,
+        messages: [],
+        nextMessageId: 1
+      };
     }
   }
 
@@ -318,6 +330,68 @@ export function createJsonStores(filePath) {
     }
   };
 
+  const messages = {
+    list(viewerId, inviteId) {
+      inviteForChat(viewerId, inviteId);
+      return {
+        messages: data.messages
+          .filter((message) => message.inviteId === Number(inviteId))
+          .sort((a, b) => a.id - b.id)
+          .slice(-100)
+          .map((message) => mapJsonMessage(message, viewerId))
+      };
+    },
+
+    send(viewerId, inviteId, body) {
+      const invite = inviteForChat(viewerId, inviteId);
+      const message = {
+        id: data.nextMessageId++,
+        inviteId: Number(inviteId),
+        fromUserId: Number(viewerId),
+        body: cleanMessageBody(body),
+        createdAt: new Date().toISOString()
+      };
+      data.messages.push(message);
+      persist();
+      return {
+        message: mapJsonMessage(message, viewerId),
+        participants: [invite.fromUserId, invite.toUserId]
+      };
+    }
+  };
+
+  function inviteForChat(viewerId, inviteId) {
+    const invite = data.invites.find((item) => item.id === Number(inviteId));
+    if (!invite) throw new ChatError(404, "没有找到这条邀请。");
+    const isParticipant =
+      invite.fromUserId === Number(viewerId) || invite.toUserId === Number(viewerId);
+    if (!isParticipant) throw new ChatError(404, "没有找到这条邀请。");
+    if (invite.status !== "accepted") {
+      throw new ChatError(403, "双方都同意这次见面后才能私聊。");
+    }
+    return invite;
+  }
+
+  function cleanMessageBody(value) {
+    const text = typeof value === "string" ? value.trim() : "";
+    if (!text) throw new ChatError(400, "请先写下想说的一句话。");
+    if (text.length > 500) throw new ChatError(400, "单条消息不能超过 500 个字符。");
+    return text;
+  }
+
+  function mapJsonMessage(message, viewerId) {
+    const from = data.users.find((user) => user.id === message.fromUserId);
+    return {
+      id: message.id,
+      inviteId: message.inviteId,
+      fromUserId: message.fromUserId,
+      fromName: from ? from.displayName : "已注销用户",
+      body: message.body,
+      createdAt: message.createdAt,
+      mine: message.fromUserId === Number(viewerId)
+    };
+  }
+
   function mapJsonInvite(invite, viewerId) {
     const from = data.users.find((user) => user.id === invite.fromUserId);
     const to = data.users.find((user) => user.id === invite.toUserId);
@@ -344,5 +418,5 @@ export function createJsonStores(filePath) {
     };
   }
 
-  return { auth, profiles, invites };
+  return { auth, profiles, invites, messages };
 }
