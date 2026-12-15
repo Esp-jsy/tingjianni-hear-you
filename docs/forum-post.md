@@ -1,16 +1,16 @@
 【创意方案】
 
-听见你——声音优先的无障碍交友
+听见你：先听见，再见面
 
 【作品简介】
 
-听见你不是给视障用户做一个“特殊版交友软件”，而是把声音变成认识彼此的主入口，主要面向视障、低视力、照片焦虑和低社交电量人群。
+听见你是声音优先的无障碍交友原型，面向视障、低视力、照片焦虑和低社交电量人群：不用先被看见，先被听见。
 
-用户用四段真实回答介绍自己：最近开心的小事、理想中的一个下午、希望朋友怎样相处、想尝试的新事情。系统根据共同兴趣、关系期待、交流方式、小组偏好和无障碍需求给出可核对的推荐理由，不依据照片排名，也不推测人格。
+用户用四段真实回答介绍自己，系统按共同兴趣、交流方式与无障碍需求给出可核对的推荐理由，不按照片排名。双方确认约见后，平台生成可朗读的公共空间见面卡，提供无障碍路线、30 分钟提醒和无需解释的离场方式。
 
-双方确认后，平台生成可朗读的公共空间见面卡，提供无障碍路线、30 分钟轻柔提醒和无需解释的离场方式，把一次匹配变成安全的现实连接。
+这一版补齐真实账号之间的完整闭环：见面邀请进入对方通知中心，同意或婉拒后发起者立即收到未读提醒；双方同意见面后开放私聊，消息实时送达并保存在服务器，可在通知中心继续确认时间与地点。
 
-当前 Web 原型已实现完整三步流程、浏览器录音、可选语音转写、透明匹配、高对比与键盘操作，并部署在 GitHub Pages。AI 在正式版中只辅助文字摘要、破冰建议和活动安排，不改声、不代聊，也不替用户作决定。
+Web 原型支持浏览器录音、可选语音转写、高对比模式与全键盘操作，已部署可跨设备登录的公网 Node 版。开发过程使用 TRAE 完成需求拆解、接口与前端实现、自动化测试和部署验证；AI 只辅助摘要与破冰建议，不改声、不代聊、不替用户作决定。
 
 【宣传海报】
 
@@ -18,16 +18,18 @@
 
 【效果图】
 
-![首页](https://esp-jsy.github.io/tingjianni-hear-you/docs/screenshots/home-desktop.png)
+![通知中心](https://esp-jsy.github.io/tingjianni-hear-you/docs/screenshots/notifications-desktop.jpg)
 
-![透明匹配](https://esp-jsy.github.io/tingjianni-hear-you/docs/screenshots/matches-desktop.png)
+![双方同意后的私聊](https://esp-jsy.github.io/tingjianni-hear-you/docs/screenshots/chat-desktop.jpg)
 
-![声音资料](https://esp-jsy.github.io/tingjianni-hear-you/docs/screenshots/detail-desktop.png)
+![首页](https://esp-jsy.github.io/tingjianni-hear-you/docs/screenshots/home-desktop.jpg)
 
-![移动端首页](https://esp-jsy.github.io/tingjianni-hear-you/docs/screenshots/home-mobile.png)
+![透明匹配](https://esp-jsy.github.io/tingjianni-hear-you/docs/screenshots/matches-desktop.jpg)
+
+![声音资料](https://esp-jsy.github.io/tingjianni-hear-you/docs/screenshots/detail-desktop.jpg)
 
 ![安全见面卡](https://esp-jsy.github.io/tingjianni-hear-you/docs/screenshots/plan-mobile.png)
 
 【在线演示链接】
 
-https://esp-jsy.github.io/tingjianni-hear-you/?demo=1#matches
+https://37ma2jljppxw76pz6e8.traesite.cn/
